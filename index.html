@@ -740,7 +740,7 @@ document.addEventListener('DOMContentLoaded', function() { setLang('ko'); });
     <div class="menu-item" onclick="showSection('nickSection')"><span class="menu-ico">✏️</span><span class="menu-txt" id="my-menu-nick">별명 변경</span><span class="menu-arrow">›</span></div>
     <div class="menu-item" onclick="fbLogout()"><span class="menu-ico">🚪</span><span class="menu-txt" id="my-menu-logout" style="color:#FF4757;">로그아웃</span><span class="menu-arrow">›</span></div>
     <div class="menu-item" onclick="fbWithdraw()"><span class="menu-ico">❌</span><span class="menu-txt" id="my-menu-withdraw" style="color:#FF4757;">회원탈퇴</span><span class="menu-arrow">›</span></div>
-    <div class="menu-item" onclick="openAdmin()"><span class="menu-ico">⚙️</span><span class="menu-txt" style="color:#999;">관리자</span><span class="menu-arrow">›</span></div>
+    <div class="menu-item" id="menu-admin" style="display:none;" onclick="openAdmin()"><span class="menu-ico">⚙️</span><span class="menu-txt" style="color:#999;">관리자</span><span class="menu-arrow">›</span></div>
     <div class="menu-item" onclick="navigator.clipboard.writeText('fbi1588@hanmail.net').then(()=>showToast('이메일 주소가 복사됐어요 📋'))"><span class="menu-ico">✉️</span><span class="menu-txt">이의 제기 · fbi1588@hanmail.net</span><span class="menu-arrow">📋</span></div>
   </div>
 </div>
@@ -786,6 +786,7 @@ window._fbCollection = collection; window._fbQuery = query; window._fbWhere = wh
 onAuthStateChanged(auth, async (user) => {
   if (user) {
     fbUser = user; window.fbUser = user;
+    { const am = document.getElementById('menu-admin'); if (am) am.style.display = (user.uid === 'euG6JLgvUWZMf6QAYLvEd1eZuNW2') ? '' : 'none'; }
     const snap = await getDoc(doc(db, 'users', user.uid));
     if (snap.exists()) {
       fbProfile = snap.data(); window.fbProfile = fbProfile;
@@ -795,6 +796,7 @@ onAuthStateChanged(auth, async (user) => {
     } else { showSection('joinSection'); }
   } else {
     fbUser = null;
+    { const am = document.getElementById('menu-admin'); if (am) am.style.display = 'none'; }
     document.getElementById('tabbar').style.display = 'none';
     showSection('splashSection');
   }
@@ -844,9 +846,12 @@ window.fbWithdraw = async function() {
     const { EmailAuthProvider, reauthenticateWithCredential } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js');
     const credential = EmailAuthProvider.credential(fbUser.email, pw + '0000');
     await reauthenticateWithCredential(fbUser, credential);
-    const itemsQ = query(collection(db, 'items'), where('uid', '==', fbUser.uid));
-    const itemsSnap = await getDocs(itemsQ);
-    for (const d of itemsSnap.docs) { await deleteDoc(doc(db, 'items', d.id)); }
+    for (const col of ['items','talents','helps','together','lend','lost']) {
+      try {
+        const qs = await getDocs(query(collection(db, col), where('uid', '==', fbUser.uid)));
+        for (const d of qs.docs) { await deleteDoc(doc(db, col, d.id)); }
+      } catch(e) { console.log('탈퇴 정리 실패', col, e); }
+    }
     await deleteDoc(doc(db, 'users', fbUser.uid));
     await fbUser.delete();
     showToast('탈퇴 완료됐어요');
@@ -2361,13 +2366,12 @@ window.openWishList = async function() {
   showLoading(false);
 };
 window.openAdmin = function() {
-  const pw = prompt('관리자 비번 4자리:');
-  if (pw === '1234') {
+  if (!window.fbUser || window.fbUser.uid !== 'euG6JLgvUWZMf6QAYLvEd1eZuNW2') {
+    showToast('관리자 권한이 없어요');
+  } else {
     showSection('adminSection');
     admLoadStats();
     admLoadTab('items');
-  } else {
-    showToast('비번이 틀렸어요');
   }
 };
 
